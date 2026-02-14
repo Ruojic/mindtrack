@@ -1,0 +1,10 @@
+HELP.md
+HELP.md
+HELP_IGNORE_ME.txt
+node_modules/
+.DS_Store
+*.log
+target/
+.idea/
+.vscode/
+*.iml
