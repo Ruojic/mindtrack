@@ -5,6 +5,7 @@ import EpisodeForm from '../views/EpisodeForm.vue'
 import Timeline from '../views/Timeline.vue'
 import Analysis from '../views/Analysis.vue'
 import Patients from '../views/Patients.vue'
+import Tags from '../views/Tags.vue'
 
 const routes = [
   {
@@ -28,6 +29,11 @@ const routes = [
         path: 'patients',
         name: 'Patients',
         component: Patients
+      },
+      {
+        path: 'tags',
+        name: 'Tags',
+        component: Tags
       },
       {
         path: 'episode/new',

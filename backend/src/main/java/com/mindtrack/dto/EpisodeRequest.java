@@ -1,7 +1,6 @@
 package com.mindtrack.dto;
 
 import lombok.Data;
-import java.time.LocalDate;
 import java.util.List;
 
 @Data
@@ -10,8 +9,8 @@ public class EpisodeRequest {
     private String episodeTime;
     private Integer intensity;
     private String duration;
-    private List<String> triggers;
-    private List<String> emotionTypes;
-    private List<String> behaviors;
+    private List<Long> triggerIds;
+    private List<Long> emotionIds;
+    private List<Long> behaviorIds;
     private String description;
 }

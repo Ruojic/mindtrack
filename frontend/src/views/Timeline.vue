@@ -1,94 +1,154 @@
 <template>
-  <div class="timeline-page">
-    <el-card>
-      <template #header>
-        <div class="card-header">
-          <div class="left">
-            <span>时间轴</span>
-            <el-select v-model="currentPatientId" placeholder="选择患者" style="width: 200px; margin-left: 20px" @change="handlePatientChange">
-              <el-option
-                v-for="p in patients"
-                :key="p.id"
-                :label="p.name"
-                :value="p.id"
-              />
-            </el-select>
-          </div>
-          <div class="right">
-            <el-date-picker
-              v-model="dateRange"
-              type="daterange"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              @change="loadEpisodes"
-            />
-          </div>
-        </div>
-      </template>
+  <div class="timeline-page page-container">
+    <div class="page-header">
+      <div class="header-content">
+        <h1 class="page-title">时间轴</h1>
+        <p class="page-subtitle">查看发作记录历史</p>
+      </div>
+    </div>
+    
+    <div class="filter-bar">
+      <el-select 
+        v-model="currentPatientId" 
+        placeholder="选择患者" 
+        class="filter-select"
+        @change="handlePatientChange"
+      >
+        <el-option
+          v-for="p in patients"
+          :key="p.id"
+          :label="p.name"
+          :value="p.id"
+        />
+      </el-select>
       
-      <div class="timeline" v-loading="loading">
-        <div v-if="episodes.length === 0" class="empty">
-          <el-empty description="暂无记录" />
-        </div>
-        
-        <div v-else class="timeline-list">
-          <div
-            v-for="item in episodes"
-            :key="item.id"
-            class="timeline-item"
-          >
-            <div class="timeline-time">
-              <div class="date">{{ formatDate(item.episodeTime) }}</div>
-              <div class="time">{{ formatTime(item.episodeTime) }}</div>
-            </div>
-            <div class="timeline-content">
-              <div class="header">
-                <el-tag :type="getRecorderType(item.recorderType).type">
-                  {{ getRecorderType(item.recorderType).label }}
+      <div class="date-range-wrapper">
+        <el-date-picker
+          v-model="dateRange"
+          type="daterange"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          value-format="YYYY-MM-DD"
+          class="date-range-picker"
+          :teleported="true"
+          @change="loadEpisodes"
+        />
+      </div>
+    </div>
+    
+    <div class="timeline-content" v-loading="loading">
+      <div v-if="episodes.length === 0" class="empty-state">
+        <el-icon class="empty-state-icon" :size="48"><Clock /></el-icon>
+        <p class="empty-state-text">暂无发作记录</p>
+        <el-button type="primary" @click="$router.push('/app/episode/new')" style="margin-top: 16px">
+          记录第一次发作
+        </el-button>
+      </div>
+      
+      <div v-else class="episode-list">
+        <div
+          v-for="item in episodes"
+          :key="item.id"
+          class="episode-card"
+        >
+          <div class="episode-time">
+            <div class="time-date">{{ formatDate(item.episodeTime) }}</div>
+            <div class="time-clock">{{ formatTime(item.episodeTime) }}</div>
+          </div>
+          
+          <div class="episode-main">
+            <div class="episode-header">
+              <div class="episode-meta">
+                <el-tag 
+                  :type="item.recorderType === 'self' ? 'success' : 'primary'" 
+                  size="small"
+                >
+                  {{ item.recorderType === 'self' ? '本人' : '伴侣/家人' }}
                 </el-tag>
-                <el-rate v-model="item.intensity" disabled :max="5" />
-                <span class="duration">{{ item.duration }}</span>
+                <span class="duration-badge">{{ item.duration }}</span>
               </div>
               
-              <div class="tags-section" v-if="item.triggers?.length">
-                <span class="label">诱因：</span>
-                <el-tag v-for="t in item.triggers" :key="t" size="small" type="danger">{{ t }}</el-tag>
+              <div class="intensity-display">
+                <span class="intensity-label">强度</span>
+                <span class="intensity-value">{{ item.intensity }}</span>
               </div>
-              
-              <div class="tags-section" v-if="item.emotionTypes?.length">
-                <span class="label">情绪：</span>
-                <el-tag v-for="t in item.emotionTypes" :key="t" size="small" type="warning">{{ t }}</el-tag>
+            </div>
+            
+            <div class="episode-tags" v-if="item.triggers?.length">
+              <span class="tag-label">诱因</span>
+              <div class="tag-list">
+                <el-tag 
+                  v-for="t in item.triggers" 
+                  :key="t.id" 
+                  size="small" 
+                  type="danger"
+                  effect="light"
+                >
+                  {{ t.name }}
+                </el-tag>
               </div>
-              
-              <div class="tags-section" v-if="item.behaviors?.length">
-                <span class="label">行为：</span>
-                <el-tag v-for="t in item.behaviors" :key="t" size="small" type="info">{{ t }}</el-tag>
+            </div>
+            
+            <div class="episode-tags" v-if="item.emotions?.length">
+              <span class="tag-label">情绪</span>
+              <div class="tag-list">
+                <el-tag 
+                  v-for="t in item.emotions" 
+                  :key="t.id" 
+                  size="small" 
+                  type="warning"
+                  effect="light"
+                >
+                  {{ t.name }}
+                </el-tag>
               </div>
-              
-              <div class="description" v-if="item.description">
-                {{ item.description }}
+            </div>
+            
+            <div class="episode-tags" v-if="item.behaviors?.length">
+              <span class="tag-label">行为</span>
+              <div class="tag-list">
+                <el-tag 
+                  v-for="t in item.behaviors" 
+                  :key="t.id" 
+                  size="small" 
+                  type="info"
+                  effect="light"
+                >
+                  {{ t.name }}
+                </el-tag>
               </div>
-              
-              <div class="actions">
-                <el-button text type="primary" @click="editEpisode(item)">编辑</el-button>
-                <el-button text type="danger" @click="deleteEpisodeItem(item)">删除</el-button>
-              </div>
+            </div>
+            
+            <div class="episode-desc" v-if="item.description">
+              {{ item.description }}
+            </div>
+            
+            <div class="episode-actions">
+              <el-button text type="primary" size="small" @click="editEpisode(item)">
+                <el-icon><Edit /></el-icon>
+                编辑
+              </el-button>
+              <el-button text type="danger" size="small" @click="deleteEpisodeItem(item)">
+                <el-icon><Delete /></el-icon>
+                删除
+              </el-button>
             </div>
           </div>
-        </div>
-        
-        <div class="pagination" v-if="total > 0">
-          <el-pagination
-            v-model:current-page="page"
-            :page-size="size"
-            :total="total"
-            layout="prev, pager, next"
-            @current-change="loadEpisodes"
-          />
         </div>
       </div>
-    </el-card>
+      
+      <div class="pagination-wrapper" v-if="total > 0">
+        <el-pagination
+          v-model:current-page="page"
+          :page-size="size"
+          :total="total"
+          layout="prev, pager, next"
+          background
+          @current-change="loadEpisodes"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -139,8 +199,8 @@ const loadEpisodes = async () => {
     }
     
     if (dateRange.value && dateRange.value.length === 2) {
-      params.startDate = dayjs(dateRange.value[0]).format('YYYY-MM-DD')
-      params.endDate = dayjs(dateRange.value[1]).format('YYYY-MM-DD')
+      params.startDate = dateRange.value[0]
+      params.endDate = dateRange.value[1]
     }
     
     const res = await getEpisodes(currentPatientId.value, params)
@@ -166,19 +226,13 @@ const handlePatientChange = () => {
 const formatDate = (date) => dayjs(date).format('MM月DD日')
 const formatTime = (date) => dayjs(date).format('HH:mm')
 
-const getRecorderType = (type) => {
-  return type === 'self'
-    ? { label: '本人', type: 'success' }
-    : { label: '伴侣/家人', type: 'primary' }
-}
-
 const editEpisode = (item) => {
   localStorage.setItem('currentPatientId', item.patientId)
   router.push(`/app/episode/edit/${item.id}`)
 }
 
 const deleteEpisodeItem = async (item) => {
-  await ElMessageBox.confirm('确定删除该记录吗？', '提示', { type: 'warning' })
+  await ElMessageBox.confirm('确定删除该记录吗？', '确认删除', { type: 'warning' })
   try {
     await deleteEpisode(currentPatientId.value, item.id)
     ElMessage.success('删除成功')
@@ -194,109 +248,219 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.card-header {
+.timeline-page {
+  max-width: var(--layout-content-max-width);
+}
+
+.page-header {
+  margin-bottom: var(--spacing-lg);
+}
+
+.header-content {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: var(--spacing-xs);
 }
 
-.left {
+.filter-bar {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+  padding: var(--spacing-md);
+  background: var(--bg-container);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-secondary);
 }
 
-.timeline {
-  min-height: 400px;
+.filter-select {
+  width: 180px;
 }
 
-.empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
+.date-range-wrapper {
+  flex: 1;
+  min-width: 200px;
+  max-width: 320px;
 }
 
-.timeline-list {
-  padding: 20px 0;
+.date-range-picker {
+  width: 100%;
 }
 
-.timeline-item {
-  display: flex;
-  padding: 20px 0;
-  border-bottom: 1px solid #ebeef5;
-}
-
-.timeline-item:last-child {
-  border-bottom: none;
-}
-
-.timeline-time {
-  width: 80px;
-  text-align: center;
-  padding-right: 20px;
-  border-right: 2px solid #409eff;
-}
-
-.timeline-time .date {
-  font-size: 16px;
-  font-weight: bold;
-  color: #303133;
-}
-
-.timeline-time .time {
-  font-size: 14px;
-  color: #909399;
-  margin-top: 5px;
+@media (max-width: 768px) {
+  .filter-bar {
+    flex-direction: column;
+  }
+  
+  .filter-select,
+  .date-range-wrapper {
+    width: 100%;
+    max-width: none;
+  }
 }
 
 .timeline-content {
+  min-height: 400px;
+}
+
+.episode-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.episode-card {
+  display: flex;
+  gap: var(--spacing-lg);
+  background: var(--bg-container);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-secondary);
+  padding: var(--spacing-lg);
+  transition: box-shadow 0.2s;
+}
+
+.episode-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+@media (max-width: 768px) {
+  .episode-card {
+    flex-direction: column;
+    gap: var(--spacing-md);
+  }
+}
+
+.episode-time {
+  flex-shrink: 0;
+  width: 80px;
+  text-align: center;
+  padding: var(--spacing-sm) 0;
+}
+
+@media (max-width: 768px) {
+  .episode-time {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    text-align: left;
+  }
+}
+
+.time-date {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.time-clock {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin-top: var(--spacing-xs);
+}
+
+.episode-main {
   flex: 1;
-  padding-left: 20px;
+  min-width: 0;
 }
 
-.timeline-content .header {
+.episode-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--spacing-md);
+}
+
+.episode-meta {
   display: flex;
   align-items: center;
-  gap: 15px;
-  margin-bottom: 10px;
+  gap: var(--spacing-sm);
 }
 
-.timeline-content .duration {
-  color: #909399;
-  font-size: 14px;
+.duration-badge {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  padding: 2px 8px;
+  background: var(--border-color-secondary);
+  border-radius: var(--radius-sm);
 }
 
-.tags-section {
-  margin-bottom: 8px;
+.intensity-display {
   display: flex;
   align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.intensity-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
+.intensity-value {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+.episode-tags {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+}
+
+.tag-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  width: 32px;
+  padding-top: 3px;
+}
+
+.tag-list {
+  display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--spacing-xs);
 }
 
-.tags-section .label {
-  font-size: 14px;
-  color: #606266;
-  margin-right: 5px;
-}
-
-.description {
-  margin-top: 10px;
-  padding: 10px;
-  background-color: #f5f7fa;
-  border-radius: 4px;
-  font-size: 14px;
-  color: #606266;
+.episode-desc {
+  margin-top: var(--spacing-md);
+  padding: var(--spacing-md);
+  background: rgba(0, 0, 0, 0.02);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
   line-height: 1.6;
 }
 
-.actions {
-  margin-top: 10px;
+.episode-actions {
+  display: flex;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--border-color-secondary);
 }
 
-.pagination {
+.pagination-wrapper {
   display: flex;
   justify-content: center;
-  margin-top: 20px;
+  margin-top: var(--spacing-xl);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-xxl);
+  color: var(--text-tertiary);
+}
+
+.empty-state-icon {
+  margin-bottom: var(--spacing-md);
+}
+
+.empty-state-text {
+  font-size: var(--font-size-base);
 }
 </style>

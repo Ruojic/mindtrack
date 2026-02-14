@@ -24,6 +24,22 @@ export function deletePatient(id) {
   return api.delete(`/patients/${id}`)
 }
 
+export function getTags(patientId, type) {
+  return api.get('/tags', { params: { patientId, type } })
+}
+
+export function createTag(data) {
+  return api.post('/tags', data)
+}
+
+export function updateTag(id, name) {
+  return api.put(`/tags/${id}`, { name })
+}
+
+export function deleteTag(id) {
+  return api.delete(`/tags/${id}`)
+}
+
 export function getEpisodes(patientId, params) {
   return api.get(`/patients/${patientId}/episodes`, { params })
 }

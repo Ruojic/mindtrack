@@ -1,138 +1,127 @@
 <template>
-  <div class="analysis-page">
-    <el-card>
-      <template #header>
-        <div class="card-header">
-          <div class="left">
-            <span>统计分析</span>
-            <el-select v-model="currentPatientId" placeholder="选择患者" style="width: 200px; margin-left: 20px" @change="loadAnalysis">
-              <el-option
-                v-for="p in patients"
-                :key="p.id"
-                :label="p.name"
-                :value="p.id"
-              />
-            </el-select>
-          </div>
-          <div class="right">
-            <el-date-picker
-              v-model="dateRange"
-              type="daterange"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              @change="loadAnalysis"
-            />
-          </div>
-        </div>
-      </template>
-      
-      <div class="stats-summary" v-loading="loading">
-        <el-row :gutter="20">
-          <el-col :span="8">
-            <el-statistic title="总发作次数" :value="analysis.totalEpisodes" />
-          </el-col>
-          <el-col :span="8">
-            <el-statistic title="平均强度" :value="analysis.avgIntensity" :precision="1" />
-          </el-col>
-        </el-row>
+  <div class="analysis-page page-container">
+    <div class="page-header">
+      <div class="header-content">
+        <h1 class="page-title">统计分析</h1>
+        <p class="page-subtitle">发作记录数据分析</p>
       </div>
-    </el-card>
+    </div>
     
-    <el-row :gutter="20" style="margin-top: 20px">
-      <el-col :span="12">
-        <el-card>
-          <template #header>
-            <span>发作时间分布（按小时）</span>
-          </template>
-          <div ref="hourlyChart" style="height: 300px"></div>
-        </el-card>
-      </el-col>
-      <el-col :span="12">
-        <el-card>
-          <template #header>
-            <span>强度分布</span>
-          </template>
-          <div ref="intensityChart" style="height: 300px"></div>
-        </el-card>
-      </el-col>
-    </el-row>
+    <div class="filter-bar">
+      <el-select 
+        v-model="currentPatientId" 
+        placeholder="选择患者" 
+        class="filter-select"
+        @change="handlePatientChange"
+      >
+        <el-option
+          v-for="p in patients"
+          :key="p.id"
+          :label="p.name"
+          :value="p.id"
+        />
+      </el-select>
+      
+      <div class="date-range-wrapper">
+        <el-date-picker
+          v-model="dateRange"
+          type="daterange"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          value-format="YYYY-MM-DD"
+          class="date-range-picker"
+          :teleported="true"
+          @change="loadAnalysis"
+        />
+      </div>
+    </div>
     
-    <el-row :gutter="20" style="margin-top: 20px">
-      <el-col :span="8">
-        <el-card>
-          <template #header>
-            <span>诱因统计 Top 10</span>
-          </template>
-          <div class="stat-list">
-            <div v-for="(item, index) in analysis.triggerStats" :key="index" class="stat-item">
-              <span class="name">{{ item.name }}</span>
-              <el-progress :percentage="item.percentage" :stroke-width="15" />
-              <span class="count">{{ item.count }}次 ({{ item.percentage }}%)</span>
-            </div>
-            <el-empty v-if="!analysis.triggerStats?.length" description="暂无数据" />
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :span="8">
-        <el-card>
-          <template #header>
-            <span>情绪类型统计</span>
-          </template>
-          <div class="stat-list">
-            <div v-for="(item, index) in analysis.emotionStats" :key="index" class="stat-item">
-              <span class="name">{{ item.name }}</span>
-              <el-progress :percentage="item.percentage" :stroke-width="15" color="#e6a23c" />
-              <span class="count">{{ item.count }}次 ({{ item.percentage }}%)</span>
-            </div>
-            <el-empty v-if="!analysis.emotionStats?.length" description="暂无数据" />
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :span="8">
-        <el-card>
-          <template #header>
-            <span>行为表现统计</span>
-          </template>
-          <div class="stat-list">
-            <div v-for="(item, index) in analysis.behaviorStats" :key="index" class="stat-item">
-              <span class="name">{{ item.name }}</span>
-              <el-progress :percentage="item.percentage" :stroke-width="15" color="#909399" />
-              <span class="count">{{ item.count }}次 ({{ item.percentage }}%)</span>
-            </div>
-            <el-empty v-if="!analysis.behaviorStats?.length" description="暂无数据" />
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
+    <div class="analysis-content" v-loading="loading">
+      <div class="overview-cards">
+        <div class="overview-card">
+          <div class="overview-value">{{ analysis.totalCount || 0 }}</div>
+          <div class="overview-label">总发作次数</div>
+        </div>
+        <div class="overview-card">
+          <div class="overview-value">{{ analysis.avgIntensity?.toFixed(1) || '-' }}</div>
+          <div class="overview-label">平均强度</div>
+        </div>
+        <div class="overview-card">
+          <div class="overview-value">{{ analysis.monthlyCount || 0 }}</div>
+          <div class="overview-label">本月发作</div>
+        </div>
+        <div class="overview-card">
+          <div class="overview-value">{{ analysis.weeklyCount || 0 }}</div>
+          <div class="overview-label">本周发作</div>
+        </div>
+      </div>
+      
+      <div class="chart-section">
+        <div class="chart-card">
+          <h3 class="chart-title">发作趋势</h3>
+          <div ref="trendChartRef" class="chart-container"></div>
+        </div>
+      </div>
+      
+      <div class="chart-section">
+        <div class="chart-card">
+          <h3 class="chart-title">诱因分布</h3>
+          <div ref="triggerChartRef" class="chart-container"></div>
+        </div>
+        
+        <div class="chart-card">
+          <h3 class="chart-title">情绪分布</h3>
+          <div ref="emotionChartRef" class="chart-container"></div>
+        </div>
+      </div>
+      
+      <div class="chart-section">
+        <div class="chart-card full-width">
+          <h3 class="chart-title">行为表现分布</h3>
+          <div ref="behaviorChartRef" class="chart-container"></div>
+        </div>
+      </div>
+      
+      <div class="chart-section">
+        <div class="chart-card">
+          <h3 class="chart-title">强度分布</h3>
+          <div ref="intensityChartRef" class="chart-container"></div>
+        </div>
+        
+        <div class="chart-card">
+          <h3 class="chart-title">持续时间分布</h3>
+          <div ref="durationChartRef" class="chart-container"></div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { getPatients, getAnalysis } from '../api'
 import * as echarts from 'echarts'
-import dayjs from 'dayjs'
 
 const loading = ref(false)
 const patients = ref([])
 const currentPatientId = ref(null)
 const dateRange = ref(null)
-const hourlyChart = ref(null)
-const intensityChart = ref(null)
+const analysis = ref({})
 
-const analysis = reactive({
-  totalEpisodes: 0,
-  avgIntensity: 0,
-  hourlyDistribution: [],
-  triggerStats: [],
-  emotionStats: [],
-  behaviorStats: [],
-  intensityDistribution: []
-})
+const trendChartRef = ref(null)
+const triggerChartRef = ref(null)
+const emotionChartRef = ref(null)
+const behaviorChartRef = ref(null)
+const intensityChartRef = ref(null)
+const durationChartRef = ref(null)
 
-let hourlyChartInstance = null
-let intensityChartInstance = null
+let trendChart = null
+let triggerChart = null
+let emotionChart = null
+let behaviorChart = null
+let intensityChart = null
+let durationChart = null
 
 const loadPatients = async () => {
   try {
@@ -158,14 +147,12 @@ const loadAnalysis = async () => {
   loading.value = true
   try {
     const params = {}
-    
     if (dateRange.value && dateRange.value.length === 2) {
-      params.startDate = dayjs(dateRange.value[0]).format('YYYY-MM-DD')
-      params.endDate = dayjs(dateRange.value[1]).format('YYYY-MM-DD')
+      params.startDate = dateRange.value[0]
+      params.endDate = dateRange.value[1]
     }
     
-    const res = await getAnalysis(currentPatientId.value, params)
-    Object.assign(analysis, res)
+    analysis.value = await getAnalysis(currentPatientId.value, params)
     
     await nextTick()
     renderCharts()
@@ -176,140 +163,409 @@ const loadAnalysis = async () => {
   }
 }
 
-const renderCharts = () => {
-  renderHourlyChart()
-  renderIntensityChart()
+const handlePatientChange = () => {
+  localStorage.setItem('currentPatientId', currentPatientId.value)
+  loadAnalysis()
 }
 
-const renderHourlyChart = () => {
-  if (!hourlyChart.value) return
+const renderCharts = () => {
+  renderTrendChart()
+  renderTriggerChart()
+  renderEmotionChart()
+  renderBehaviorChart()
+  renderIntensityChart()
+  renderDurationChart()
+}
+
+const renderTrendChart = () => {
+  if (!trendChartRef.value) return
   
-  if (!hourlyChartInstance) {
-    hourlyChartInstance = echarts.init(hourlyChart.value)
+  if (!trendChart) {
+    trendChart = echarts.init(trendChartRef.value)
   }
   
-  const hours = analysis.hourlyDistribution.map(item => item.name + '时')
-  const counts = analysis.hourlyDistribution.map(item => item.count)
+  const data = analysis.value.trend || []
   
-  const option = {
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' }
-    },
+  trendChart.setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
     xAxis: {
       type: 'category',
-      data: hours,
-      axisLabel: { interval: 2 }
+      data: data.map(d => d.date),
+      axisLine: { lineStyle: { color: '#e0e0e0' } },
+      axisLabel: { color: '#666' }
     },
     yAxis: {
-      type: 'value'
+      type: 'value',
+      minInterval: 1,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#666' },
+      splitLine: { lineStyle: { color: '#f0f0f0' } }
     },
     series: [{
-      data: counts,
-      type: 'bar',
-      itemStyle: {
+      type: 'line',
+      data: data.map(d => d.count),
+      smooth: true,
+      symbol: 'circle',
+      symbolSize: 8,
+      lineStyle: { color: '#1890ff', width: 2 },
+      itemStyle: { color: '#1890ff' },
+      areaStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: '#409eff' },
-          { offset: 1, color: '#79bbff' }
+          { offset: 0, color: 'rgba(24, 144, 255, 0.3)' },
+          { offset: 1, color: 'rgba(24, 144, 255, 0.05)' }
         ])
       }
     }]
+  })
+}
+
+const renderTriggerChart = () => {
+  if (!triggerChartRef.value) return
+  
+  if (!triggerChart) {
+    triggerChart = echarts.init(triggerChartRef.value)
   }
   
-  hourlyChartInstance.setOption(option)
+  const data = analysis.value.triggerStats || []
+  
+  triggerChart.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c}次 ({d}%)' },
+    legend: { bottom: 0, left: 'center', itemWidth: 10, itemHeight: 10 },
+    series: [{
+      type: 'pie',
+      radius: ['40%', '65%'],
+      center: ['50%', '45%'],
+      avoidLabelOverlap: true,
+      itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
+      label: { show: false },
+      emphasis: {
+        label: { show: true, fontSize: 14, fontWeight: 'bold' }
+      },
+      labelLine: { show: false },
+      data: data.map((d, i) => ({
+        name: d.name,
+        value: d.count,
+        itemStyle: { color: getColor(i, 'trigger') }
+      }))
+    }]
+  })
+}
+
+const renderEmotionChart = () => {
+  if (!emotionChartRef.value) return
+  
+  if (!emotionChart) {
+    emotionChart = echarts.init(emotionChartRef.value)
+  }
+  
+  const data = analysis.value.emotionStats || []
+  
+  emotionChart.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c}次 ({d}%)' },
+    legend: { bottom: 0, left: 'center', itemWidth: 10, itemHeight: 10 },
+    series: [{
+      type: 'pie',
+      radius: ['40%', '65%'],
+      center: ['50%', '45%'],
+      avoidLabelOverlap: true,
+      itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
+      label: { show: false },
+      emphasis: {
+        label: { show: true, fontSize: 14, fontWeight: 'bold' }
+      },
+      labelLine: { show: false },
+      data: data.map((d, i) => ({
+        name: d.name,
+        value: d.count,
+        itemStyle: { color: getColor(i, 'emotion') }
+      }))
+    }]
+  })
+}
+
+const renderBehaviorChart = () => {
+  if (!behaviorChartRef.value) return
+  
+  if (!behaviorChart) {
+    behaviorChart = echarts.init(behaviorChartRef.value)
+  }
+  
+  const data = analysis.value.behaviorStats || []
+  
+  behaviorChart.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: data.map(d => d.name),
+      axisLine: { lineStyle: { color: '#e0e0e0' } },
+      axisLabel: { color: '#666', rotate: data.length > 6 ? 30 : 0 }
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#666' },
+      splitLine: { lineStyle: { color: '#f0f0f0' } }
+    },
+    series: [{
+      type: 'bar',
+      data: data.map((d, i) => ({
+        value: d.count,
+        itemStyle: { color: getColor(i, 'behavior'), borderRadius: [4, 4, 0, 0] }
+      })),
+      barWidth: '50%'
+    }]
+  })
 }
 
 const renderIntensityChart = () => {
-  if (!intensityChart.value) return
+  if (!intensityChartRef.value) return
   
-  if (!intensityChartInstance) {
-    intensityChartInstance = echarts.init(intensityChart.value)
+  if (!intensityChart) {
+    intensityChart = echarts.init(intensityChartRef.value)
   }
   
-  const data = analysis.intensityDistribution.map(item => ({
-    name: item.name + '级',
-    value: item.count
-  }))
+  const data = analysis.value.intensityDistribution || []
   
-  const option = {
-    tooltip: {
-      trigger: 'item',
-      formatter: '{b}: {c}次 ({d}%)'
+  intensityChart.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: ['1级', '2级', '3级', '4级', '5级'],
+      axisLine: { lineStyle: { color: '#e0e0e0' } },
+      axisLabel: { color: '#666' }
     },
-    legend: {
-      orient: 'vertical',
-      left: 'left'
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#666' },
+      splitLine: { lineStyle: { color: '#f0f0f0' } }
     },
+    series: [{
+      type: 'bar',
+      data: data.map((d, i) => ({
+        value: d.count,
+        itemStyle: { 
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: getIntensityColor(i + 1) },
+            { offset: 1, color: getIntensityColor(i + 1, 0.6) }
+          ]),
+          borderRadius: [4, 4, 0, 0]
+        }
+      })),
+      barWidth: '40%'
+    }]
+  })
+}
+
+const renderDurationChart = () => {
+  if (!durationChartRef.value) return
+  
+  if (!durationChart) {
+    durationChart = echarts.init(durationChartRef.value)
+  }
+  
+  const data = analysis.value.durationDistribution || []
+  
+  durationChart.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c}次 ({d}%)' },
+    legend: { bottom: 0, left: 'center', itemWidth: 10, itemHeight: 10 },
     series: [{
       type: 'pie',
       radius: '60%',
-      center: ['60%', '50%'],
-      data: data,
+      center: ['50%', '45%'],
+      itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
+      label: { show: false },
       emphasis: {
-        itemStyle: {
-          shadowBlur: 10,
-          shadowOffsetX: 0,
-          shadowColor: 'rgba(0, 0, 0, 0.5)'
-        }
+        label: { show: true, fontSize: 14, fontWeight: 'bold' }
       },
-      itemStyle: {
-        color: function(params) {
-          const colors = ['#67c23a', '#95d475', '#e6a23c', '#eebe77', '#f56c6c']
-          return colors[params.dataIndex] || '#409eff'
-        }
-      }
+      data: data.map((d, i) => ({
+        name: d.name,
+        value: d.count,
+        itemStyle: { color: getColor(i, 'duration') }
+      }))
     }]
+  })
+}
+
+const getColor = (index, type) => {
+  const colors = {
+    trigger: ['#ff4d4f', '#ff7a45', '#ffa940', '#ffc53d', '#ffec3d', '#bae637', '#73d13d'],
+    emotion: ['#faad14', '#fa8c16', '#fa541c', '#eb2f96', '#f759ab', '#722ed1', '#13c2c2'],
+    behavior: ['#1890ff', '#2f54eb', '#597ef7', '#85a5ff', '#adc6ff', '#722ed1', '#9254de'],
+    duration: ['#1890ff', '#52c41a', '#faad14', '#eb2f96', '#722ed1']
   }
-  
-  intensityChartInstance.setOption(option)
+  const palette = colors[type] || colors.trigger
+  return palette[index % palette.length]
+}
+
+const getIntensityColor = (level, opacity = 1) => {
+  const colors = [
+    `rgba(82, 196, 26, ${opacity})`,
+    `rgba(135, 208, 104, ${opacity})`,
+    `rgba(250, 173, 20, ${opacity})`,
+    `rgba(255, 109, 53, ${opacity})`,
+    `rgba(255, 77, 79, ${opacity})`
+  ]
+  return colors[level - 1] || colors[2]
+}
+
+const handleResize = () => {
+  trendChart?.resize()
+  triggerChart?.resize()
+  emotionChart?.resize()
+  behaviorChart?.resize()
+  intensityChart?.resize()
+  durationChart?.resize()
 }
 
 onMounted(() => {
   loadPatients()
-  
-  window.addEventListener('resize', () => {
-    hourlyChartInstance?.resize()
-    intensityChartInstance?.resize()
-  })
+  window.addEventListener('resize', handleResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize)
+  trendChart?.dispose()
+  triggerChart?.dispose()
+  emotionChart?.dispose()
+  behaviorChart?.dispose()
+  intensityChart?.dispose()
+  durationChart?.dispose()
 })
 </script>
 
 <style scoped>
-.card-header {
+.analysis-page {
+  max-width: var(--layout-content-max-width);
+}
+
+.page-header {
+  margin-bottom: var(--spacing-lg);
+}
+
+.header-content {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: var(--spacing-xs);
 }
 
-.left {
+.filter-bar {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+  padding: var(--spacing-md);
+  background: var(--bg-container);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-secondary);
 }
 
-.stats-summary {
-  padding: 20px 0;
+.filter-select {
+  width: 180px;
 }
 
-.stat-list {
-  max-height: 350px;
-  overflow-y: auto;
+.date-range-wrapper {
+  flex: 1;
+  min-width: 200px;
+  max-width: 320px;
 }
 
-.stat-item {
-  margin-bottom: 15px;
+.date-range-picker {
+  width: 100%;
 }
 
-.stat-item .name {
-  display: block;
-  margin-bottom: 5px;
-  font-weight: 500;
-  color: #303133;
+@media (max-width: 768px) {
+  .filter-bar {
+    flex-direction: column;
+  }
+  
+  .filter-select,
+  .date-range-wrapper {
+    width: 100%;
+    max-width: none;
+  }
 }
 
-.stat-item .count {
-  display: block;
-  margin-top: 5px;
-  font-size: 12px;
-  color: #909399;
+.overview-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+}
+
+@media (max-width: 768px) {
+  .overview-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.overview-card {
+  background: var(--bg-container);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-secondary);
+  padding: var(--spacing-lg);
+  text-align: center;
+}
+
+.overview-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--primary-color);
+  line-height: 1.2;
+}
+
+.overview-label {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin-top: var(--spacing-xs);
+}
+
+.chart-section {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+}
+
+@media (max-width: 768px) {
+  .chart-section {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chart-card {
+  background: var(--bg-container);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-secondary);
+  padding: var(--spacing-lg);
+}
+
+.chart-card.full-width {
+  grid-column: 1 / -1;
+}
+
+.chart-title {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--spacing-md);
+}
+
+.chart-container {
+  height: 280px;
+}
+
+@media (max-width: 768px) {
+  .chart-container {
+    height: 240px;
+  }
 }
 </style>

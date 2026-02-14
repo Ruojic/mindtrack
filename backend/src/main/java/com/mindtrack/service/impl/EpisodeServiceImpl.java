@@ -5,12 +5,20 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.mindtrack.dto.EpisodeRequest;
 import com.mindtrack.entity.Episode;
+import com.mindtrack.entity.EpisodeTag;
+import com.mindtrack.entity.Tag;
+import com.mindtrack.exception.BusinessException;
 import com.mindtrack.mapper.EpisodeMapper;
+import com.mindtrack.mapper.EpisodeTagMapper;
+import com.mindtrack.mapper.TagMapper;
 import com.mindtrack.service.EpisodeService;
 import com.mindtrack.vo.AnalysisResponse;
+import com.mindtrack.vo.EpisodeResponse;
 import com.mindtrack.vo.PageResponse;
+import com.mindtrack.vo.TagInfo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -23,55 +31,72 @@ public class EpisodeServiceImpl extends ServiceImpl<EpisodeMapper, Episode> impl
     
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     
+    private final TagMapper tagMapper;
+    private final EpisodeTagMapper episodeTagMapper;
+    
     @Override
-    public Episode create(Long patientId, EpisodeRequest request) {
+    @Transactional
+    public EpisodeResponse create(Long patientId, EpisodeRequest request) {
         Episode episode = new Episode();
         episode.setPatientId(patientId);
         episode.setRecorderType(request.getRecorderType());
         episode.setEpisodeTime(LocalDateTime.parse(request.getEpisodeTime(), DATE_TIME_FORMATTER));
         episode.setIntensity(request.getIntensity());
         episode.setDuration(request.getDuration());
-        episode.setTriggers(request.getTriggers());
-        episode.setEmotionTypes(request.getEmotionTypes());
-        episode.setBehaviors(request.getBehaviors());
         episode.setDescription(request.getDescription());
         
         save(episode);
-        return episode;
+        
+        saveEpisodeTags(episode.getId(), request.getTriggerIds(), request.getEmotionIds(), request.getBehaviorIds());
+        
+        return buildEpisodeResponse(episode);
     }
     
     @Override
-    public Episode update(Long patientId, Long episodeId, EpisodeRequest request) {
+    @Transactional
+    public EpisodeResponse update(Long patientId, Long episodeId, EpisodeRequest request) {
         Episode episode = getById(episodeId);
         if (episode == null || !episode.getPatientId().equals(patientId)) {
-            throw new RuntimeException("记录不存在");
+            throw new BusinessException("记录不存在");
         }
         
         episode.setRecorderType(request.getRecorderType());
         episode.setEpisodeTime(LocalDateTime.parse(request.getEpisodeTime(), DATE_TIME_FORMATTER));
         episode.setIntensity(request.getIntensity());
         episode.setDuration(request.getDuration());
-        episode.setTriggers(request.getTriggers());
-        episode.setEmotionTypes(request.getEmotionTypes());
-        episode.setBehaviors(request.getBehaviors());
         episode.setDescription(request.getDescription());
         
         updateById(episode);
-        return episode;
+        
+        episodeTagMapper.deleteByEpisodeId(episodeId);
+        saveEpisodeTags(episodeId, request.getTriggerIds(), request.getEmotionIds(), request.getBehaviorIds());
+        
+        return buildEpisodeResponse(episode);
     }
     
     @Override
+    @Transactional
     public void delete(Long patientId, Long episodeId) {
         Episode episode = getById(episodeId);
         if (episode == null || !episode.getPatientId().equals(patientId)) {
-            throw new RuntimeException("记录不存在");
+            throw new BusinessException("记录不存在");
         }
         
+        episodeTagMapper.deleteByEpisodeId(episodeId);
         removeById(episodeId);
     }
     
     @Override
-    public PageResponse<Episode> listByPatientId(Long patientId, Integer page, Integer size, String startDate, String endDate) {
+    public EpisodeResponse getById(Long patientId, Long episodeId) {
+        Episode episode = super.getById(episodeId);
+        if (episode == null || !episode.getPatientId().equals(patientId)) {
+            throw new BusinessException("记录不存在");
+        }
+        return buildEpisodeResponse(episode);
+    }
+    
+    @Override
+    public PageResponse<EpisodeResponse> listByPatientId(Long patientId, Integer page, Integer size, String startDate, String endDate) {
         LambdaQueryWrapper<Episode> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Episode::getPatientId, patientId);
         
@@ -86,7 +111,11 @@ public class EpisodeServiceImpl extends ServiceImpl<EpisodeMapper, Episode> impl
         
         Page<Episode> pageResult = page(new Page<>(page, size), wrapper);
         
-        return PageResponse.of(pageResult.getTotal(), page, size, pageResult.getRecords());
+        List<EpisodeResponse> responses = pageResult.getRecords().stream()
+            .map(this::buildEpisodeResponse)
+            .collect(Collectors.toList());
+        
+        return PageResponse.of(pageResult.getTotal(), page, size, responses);
     }
     
     @Override
@@ -123,12 +152,58 @@ public class EpisodeServiceImpl extends ServiceImpl<EpisodeMapper, Episode> impl
         response.setAvgIntensity(Math.round(avgIntensity * 100.0) / 100.0);
         
         response.setHourlyDistribution(calculateHourlyDistribution(episodes));
-        response.setTriggerStats(calculateStats(episodes, Episode::getTriggers));
-        response.setEmotionStats(calculateStats(episodes, Episode::getEmotionTypes));
-        response.setBehaviorStats(calculateStats(episodes, Episode::getBehaviors));
+        response.setTriggerStats(calculateTagStats(episodes, "TRIGGER"));
+        response.setEmotionStats(calculateTagStats(episodes, "EMOTION"));
+        response.setBehaviorStats(calculateTagStats(episodes, "BEHAVIOR"));
         response.setIntensityDistribution(calculateIntensityDistribution(episodes));
         
         return response;
+    }
+    
+    private void saveEpisodeTags(Long episodeId, List<Long> triggerIds, List<Long> emotionIds, List<Long> behaviorIds) {
+        List<Long> allTagIds = new ArrayList<>();
+        if (triggerIds != null) allTagIds.addAll(triggerIds);
+        if (emotionIds != null) allTagIds.addAll(emotionIds);
+        if (behaviorIds != null) allTagIds.addAll(behaviorIds);
+        
+        for (Long tagId : allTagIds) {
+            EpisodeTag episodeTag = new EpisodeTag();
+            episodeTag.setEpisodeId(episodeId);
+            episodeTag.setTagId(tagId);
+            episodeTagMapper.insert(episodeTag);
+        }
+    }
+    
+    private EpisodeResponse buildEpisodeResponse(Episode episode) {
+        List<Long> tagIds = episodeTagMapper.findTagIdsByEpisodeId(episode.getId());
+        
+        Map<String, List<TagInfo>> tagsByType = new HashMap<>();
+        tagsByType.put("TRIGGER", new ArrayList<>());
+        tagsByType.put("EMOTION", new ArrayList<>());
+        tagsByType.put("BEHAVIOR", new ArrayList<>());
+        
+        for (Long tagId : tagIds) {
+            Tag tag = tagMapper.selectById(tagId);
+            if (tag != null) {
+                TagInfo tagInfo = new TagInfo(tag.getId(), tag.getName());
+                tagsByType.get(tag.getType()).add(tagInfo);
+            }
+        }
+        
+        return EpisodeResponse.builder()
+            .id(episode.getId())
+            .patientId(episode.getPatientId())
+            .recorderType(episode.getRecorderType())
+            .episodeTime(episode.getEpisodeTime())
+            .intensity(episode.getIntensity())
+            .duration(episode.getDuration())
+            .triggers(tagsByType.get("TRIGGER"))
+            .emotions(tagsByType.get("EMOTION"))
+            .behaviors(tagsByType.get("BEHAVIOR"))
+            .description(episode.getDescription())
+            .createTime(episode.getCreateTime())
+            .updateTime(episode.getUpdateTime())
+            .build();
     }
     
     private List<AnalysisResponse.StatItem> calculateHourlyDistribution(List<Episode> episodes) {
@@ -153,16 +228,24 @@ public class EpisodeServiceImpl extends ServiceImpl<EpisodeMapper, Episode> impl
         return result;
     }
     
-    private List<AnalysisResponse.StatItem> calculateStats(List<Episode> episodes, 
-            java.util.function.Function<Episode, List<String>> getter) {
-        Map<String, Integer> countMap = new HashMap<>();
+    private List<AnalysisResponse.StatItem> calculateTagStats(List<Episode> episodes, String tagType) {
+        List<Long> episodeIds = episodes.stream()
+            .map(Episode::getId)
+            .collect(Collectors.toList());
+        
+        if (episodeIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        
+        Map<Long, Integer> tagCountMap = new HashMap<>();
         int totalItems = 0;
         
-        for (Episode episode : episodes) {
-            List<String> items = getter.apply(episode);
-            if (items != null) {
-                for (String item : items) {
-                    countMap.put(item, countMap.getOrDefault(item, 0) + 1);
+        for (Long episodeId : episodeIds) {
+            List<Long> tagIds = episodeTagMapper.findTagIdsByEpisodeId(episodeId);
+            for (Long tagId : tagIds) {
+                Tag tag = tagMapper.selectById(tagId);
+                if (tag != null && tagType.equals(tag.getType())) {
+                    tagCountMap.put(tagId, tagCountMap.getOrDefault(tagId, 0) + 1);
                     totalItems++;
                 }
             }
@@ -173,14 +256,18 @@ public class EpisodeServiceImpl extends ServiceImpl<EpisodeMapper, Episode> impl
         }
         
         final int finalTotalItems = totalItems;
-        return countMap.entrySet().stream()
-                .sorted((a, b) -> b.getValue().compareTo(a.getValue()))
-                .limit(10)
-                .map(entry -> {
-                    double percentage = Math.round(entry.getValue() * 1000.0 / finalTotalItems) / 10.0;
-                    return new AnalysisResponse.StatItem(entry.getKey(), entry.getValue(), percentage);
-                })
-                .collect(Collectors.toList());
+        
+        return tagCountMap.entrySet().stream()
+            .sorted((a, b) -> b.getValue().compareTo(a.getValue()))
+            .limit(10)
+            .map(entry -> {
+                Tag tag = tagMapper.selectById(entry.getKey());
+                if (tag == null) return null;
+                double percentage = Math.round(entry.getValue() * 1000.0 / finalTotalItems) / 10.0;
+                return new AnalysisResponse.StatItem(tag.getName(), entry.getValue(), percentage);
+            })
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
     }
     
     private List<AnalysisResponse.StatItem> calculateIntensityDistribution(List<Episode> episodes) {
